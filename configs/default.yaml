@@ -1,0 +1,52 @@
+dataset:
+  name: kitti_raw
+  sequence: 2011_09_26_drive_0009_sync
+  camera: image_02
+  lidar_dir: velodyne_points
+
+runtime:
+  image_width: null
+  image_height: null
+  max_lidar_points: null
+
+visualization:
+  draw_lidar_points: true
+  open3d_colorize_camera: false
+  open3d_point_size: 1.5
+
+fusion:
+  min_cluster_points: 80
+  enforce_min_points: true
+  lidar_eps_m: 1.2
+  lidar_min_samples: 24
+  bbox_padding_px: 8
+  max_candidates: 12
+  ground_z_cutoff_m: -1.2
+  target_labels:
+    - car
+    - pedestrian
+    - cyclist
+  min_points_by_label:
+    car: 80
+    pedestrian: 20
+    cyclist: 30
+
+detector:
+  backend: auto
+  model_name: yolov8s.pt
+  imgsz: null
+  confidence_threshold: 0.25
+  confidence_thresholds:
+    car: 0.25
+    pedestrian: 0.18
+    cyclist: 0.18
+  max_candidates: 24
+
+pointpillars:
+  enabled: true
+  openpcdet_root: ../OpenPCDet
+  config_path: tools/cfgs/kitti_models/pointpillar.yaml
+  checkpoint_path: ckpt/pointpillar_7728.pth
+  device: cuda
+  score_threshold: 0.35
+  max_candidates: 24

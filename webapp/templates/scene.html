@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scene {{ scene_id }}</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif; margin: 24px; color: #111; }
+      h1 { margin: 0 0 8px; font-size: 20px; }
+      .muted { color: #6b7280; font-size: 13px; }
+      .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid #e5e7eb; background: #f9fafb; }
+      code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; }
+      a { color: #2563eb; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; background: #fff; }
+      img { width: 100%; border-radius: 10px; border: 1px solid #eee; }
+      iframe { width: 100%; border: 1px solid #eee; border-radius: 10px; height: 420px; }
+      .scroll { max-height: 420px; overflow: auto; border: 1px solid #eee; border-radius: 10px; }
+      .sticky th { position: sticky; top: 0; background: #fff; }
+      .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+      input[type="range"] { width: 320px; }
+      .player img { width: 100%; max-height: 520px; object-fit: contain; background: #fff; }
+      .player .missing { display:flex; align-items:center; justify-content:center; min-height:320px; border:1px dashed #d1d5db; border-radius:10px; color:#6b7280; background:#fafafa; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border-bottom: 1px solid #eee; padding: 8px 6px; text-align: left; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div style="display:flex; justify-content: space-between; align-items: baseline;">
+      <h1>Scene {{ scene_id }} <span class="pill">{{ manifest.get("frame_count", frame_artifacts|length) }} frames</span></h1>
+      <div class="muted">
+        <a href="/">Home</a> ·
+        <a href="/browse">Outputs</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="muted">Source directory</div>
+      <div style="margin-top: 6px;"><code>{{ manifest.get("source_dir", "") }}</code></div>
+      {% if manifest.get("representative_frame") %}
+      <div class="muted" style="margin-top: 10px;">Representative frame: <code>{{ manifest.get("representative_frame") }}</code></div>
+      {% endif %}
+    </div>
+
+    <div class="grid" style="margin-top: 16px;">
+      <div class="card">
+        <h2 style="margin:0 0 8px; font-size: 15px;">Scene Files</h2>
+        <div class="scroll">
+          <table class="sticky">
+            <thead><tr><th>File</th><th>Size</th></tr></thead>
+            <tbody>
+              {% for item in generated %}
+              <tr>
+                <td>
+                  <a href="/{{ item.path }}">{{ item.path }}</a>
+                  {% if item.path.endswith("_open3d_points.ply") %}
+                    <span class="muted"> · <a href="/view/pointcloud?path={{ item.path }}">preview</a></span>
+                  {% endif %}
+                </td>
+                <td>{{ item.size_kb }} KB</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card player" id="playerCard">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px;">
+          <h2 style="margin:0; font-size: 15px;">Playback</h2>
+          <div class="muted">
+            <a href="#" id="fOpen">Open image</a> ·
+            <a href="#" id="fFull">Fullscreen</a>
+          </div>
+        </div>
+        <div class="controls" style="margin-top:10px;">
+          <button id="fPrev">Prev</button>
+          <button id="fPlay">Play</button>
+          <button id="fNext">Next</button>
+          <span class="muted">Speed</span>
+          <select id="fSpeed">
+            <option value="150">Fast</option>
+            <option value="300" selected>Normal</option>
+            <option value="600">Slow</option>
+          </select>
+          <span class="muted">View</span>
+          <select id="fView"></select>
+          <label class="muted" style="display:flex; align-items:center; gap:6px;">
+            <input id="fHideDots" type="checkbox" />
+            Hide LiDAR dots
+          </label>
+          <span class="muted" id="fLabel"></span>
+        </div>
+        <div style="margin-top:10px;">
+          <input id="fSlider" type="range" min="0" max="{{ frame_artifacts|length - 1 }}" value="0" />
+        </div>
+        <div style="margin-top:10px;">
+          <img id="fImg" src="" alt="frame" />
+          <div id="fMissing" class="missing" style="display:none;">Selected view is not available for this scene.</div>
+        </div>
+        <div class="muted" id="fLinks" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    {% if key_images|length > 0 or open3d_ply %}
+    <div class="card" style="margin-top: 16px;">
+      <h2 style="margin:0 0 10px; font-size: 15px;">Representative Outputs</h2>
+      <div style="display:grid; grid-template-columns: 1.3fr 1fr; gap: 12px;">
+        <div>
+          {% if key_images.get('playback') %}
+          <div class="muted" style="margin-bottom:6px;">playback</div>
+          <a href="/{{ key_images.get('playback') }}"><img src="/{{ key_images.get('playback') }}" alt="playback" /></a>
+          {% endif %}
+        </div>
+        <div>
+          {% if key_images.get('bev') %}
+          <div class="muted" style="margin-bottom:6px;">bev</div>
+          <a href="/{{ key_images.get('bev') }}"><img src="/{{ key_images.get('bev') }}" alt="bev" /></a>
+          {% endif %}
+        </div>
+      </div>
+      {% if open3d_ply %}
+      <div style="margin-top: 12px;">
+        <div class="muted" style="margin-bottom:6px;">
+          point cloud: <a href="/view/pointcloud?path={{ open3d_ply }}">open full page</a>
+        </div>
+        <iframe src="/view/pointcloud?path={{ open3d_ply }}&embed=1"></iframe>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <script>
+      const frameArtifacts = {{ frame_artifacts_json|safe }};
+      const fSlider = document.getElementById('fSlider');
+      const fImg = document.getElementById('fImg');
+      const fLabel = document.getElementById('fLabel');
+      const fView = document.getElementById('fView');
+      const fLinks = document.getElementById('fLinks');
+      const fPrev = document.getElementById('fPrev');
+      const fNext = document.getElementById('fNext');
+      const fPlay = document.getElementById('fPlay');
+      const fSpeed = document.getElementById('fSpeed');
+      const fOpen = document.getElementById('fOpen');
+      const fFull = document.getElementById('fFull');
+      const fHideDots = document.getElementById('fHideDots');
+      const fMissing = document.getElementById('fMissing');
+      const playerCard = document.getElementById('playerCard');
+      let fIdx = 0;
+      let fTimer = null;
+      let currentImagePath = null;
+      let lastExplicitView = 'playback.png';
+
+      const VIEW_LABELS = {
+        'playback.png': 'playback',
+        'fusion.png': 'camera 3d boxes',
+        'overlay.png': 'camera + lidar dots',
+        'bev.png': 'bev',
+        'open3d.png': 'open3d screenshot',
+        'rgb_3d_only.png': 'rgb 3d only',
+        'projected_boxes_compare.png': 'compare',
+      };
+
+      function artifactPath(entry, suffix) {
+        const arts = entry.artifacts || {};
+        return arts[suffix] || null;
+      }
+
+      function collectAvailableViews() {
+        const seen = new Set();
+        for (const entry of frameArtifacts || []) {
+          const arts = entry.artifacts || {};
+          for (const key of Object.keys(arts)) {
+            if (key.endsWith('.png')) seen.add(key);
+          }
+        }
+        const preferredOrder = [
+          'playback.png',
+          'fusion.png',
+          'overlay.png',
+          'bev.png',
+          'open3d.png',
+          'rgb_3d_only.png',
+          'projected_boxes_compare.png',
+        ];
+        const ordered = preferredOrder.filter((name) => seen.has(name));
+        for (const name of Array.from(seen).sort()) {
+          if (!ordered.includes(name)) ordered.push(name);
+        }
+        return ordered;
+      }
+
+      function populateViewOptions() {
+        if (!fView) return;
+        const available = collectAvailableViews();
+        fView.innerHTML = '';
+        for (const view of available) {
+          const option = document.createElement('option');
+          option.value = view;
+          option.textContent = VIEW_LABELS[view] || view.replace('.png', '');
+          if (view === lastExplicitView) option.selected = true;
+          fView.appendChild(option);
+        }
+        if (!available.includes(fView.value)) {
+          lastExplicitView = available.includes('playback.png')
+            ? 'playback.png'
+            : (available[0] || '');
+          if (lastExplicitView) fView.value = lastExplicitView;
+        }
+      }
+
+      function effectiveView() {
+        const selected = (fView && fView.value) ? fView.value : 'playback.png';
+        if (fHideDots && fHideDots.checked) {
+          if (selected === 'playback.png' && collectAvailableViews().includes('fusion.png')) {
+            return 'fusion.png';
+          }
+          if (selected === 'overlay.png' && collectAvailableViews().includes('fusion.png')) {
+            return 'fusion.png';
+          }
+        }
+        return selected;
+      }
+
+      function frameRender() {
+        if (!frameArtifacts || frameArtifacts.length === 0 || !fImg) return;
+        const entry = frameArtifacts[Math.max(0, Math.min(fIdx, frameArtifacts.length - 1))];
+        const suffix = effectiveView();
+        const rel = artifactPath(entry, suffix);
+        currentImagePath = rel;
+        if (fLabel) {
+          const viewText = VIEW_LABELS[suffix] || suffix.replace('.png', '');
+          fLabel.textContent = `frame ${entry.frame_id} (${fIdx+1}/${frameArtifacts.length}) · ${viewText}` + (rel ? '' : ' (missing)');
+        }
+        if (rel) {
+          fImg.style.display = '';
+          if (fMissing) fMissing.style.display = 'none';
+          fImg.src = '/' + rel;
+        } else {
+          fImg.removeAttribute('src');
+          fImg.style.display = 'none';
+          if (fMissing) fMissing.style.display = '';
+        }
+        if (fSlider) fSlider.value = String(fIdx);
+
+        if (fLinks) {
+          const parts = [];
+          const playback = artifactPath(entry, 'playback.png');
+          const fusion = artifactPath(entry, 'fusion.png');
+          const overlay = artifactPath(entry, 'overlay.png');
+          const bev = artifactPath(entry, 'bev.png');
+          const rgb3d = artifactPath(entry, 'rgb_3d_only.png');
+          const compare = artifactPath(entry, 'projected_boxes_compare.png');
+          const points = artifactPath(entry, 'open3d_points.ply');
+          if (playback) parts.push(`<a href="/${playback}">playback</a>`);
+          if (fusion) parts.push(`<a href="/${fusion}">fusion</a>`);
+          if (overlay) parts.push(`<a href="/${overlay}">overlay</a>`);
+          if (bev) parts.push(`<a href="/${bev}">bev</a>`);
+          if (rgb3d) parts.push(`<a href="/${rgb3d}">rgb 3d</a>`);
+          if (compare) parts.push(`<a href="/${compare}">compare</a>`);
+          if (points) parts.push(`<a href="/view/pointcloud?path=${encodeURIComponent(points)}">pointcloud</a>`);
+          fLinks.innerHTML = parts.join(' · ');
+        }
+      }
+
+      function frameStep(delta) {
+        if (!frameArtifacts || frameArtifacts.length === 0) return;
+        fIdx = (fIdx + delta + frameArtifacts.length) % frameArtifacts.length;
+        frameRender();
+      }
+
+      function framePlayToggle() {
+        if (fTimer) {
+          clearInterval(fTimer);
+          fTimer = null;
+          if (fPlay) fPlay.textContent = 'Play';
+          return;
+        }
+        const ms = parseInt(fSpeed && fSpeed.value ? fSpeed.value : '300', 10) || 300;
+        fTimer = setInterval(() => frameStep(1), ms);
+        if (fPlay) fPlay.textContent = 'Pause';
+      }
+
+      if (fSlider) fSlider.addEventListener('input', () => { fIdx = parseInt(fSlider.value, 10) || 0; frameRender(); });
+      if (fView) fView.addEventListener('change', () => {
+        lastExplicitView = fView.value || lastExplicitView;
+        frameRender();
+      });
+      if (fPrev) fPrev.addEventListener('click', () => frameStep(-1));
+      if (fNext) fNext.addEventListener('click', () => frameStep(1));
+      if (fPlay) fPlay.addEventListener('click', framePlayToggle);
+      if (fHideDots) fHideDots.addEventListener('change', frameRender);
+      if (fSpeed) fSpeed.addEventListener('change', () => { if (fTimer) { framePlayToggle(); framePlayToggle(); }});
+      if (fOpen) fOpen.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (currentImagePath) window.open('/' + currentImagePath, '_blank');
+      });
+      if (fFull) fFull.addEventListener('click', (e) => {
+        e.preventDefault();
+        const el = playerCard || document.documentElement;
+        if (!document.fullscreenElement) {
+          el.requestFullscreen && el.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      });
+
+      populateViewOptions();
+      frameRender();
+    </script>
+  </body>
+</html>

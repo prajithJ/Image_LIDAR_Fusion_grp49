@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Outputs</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif; margin: 24px; color: #111; }
+      h1 { margin: 0 0 8px; font-size: 20px; }
+      .muted { color: #6b7280; font-size: 13px; }
+      a { color: #2563eb; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border-bottom: 1px solid #eee; padding: 8px 6px; text-align: left; font-size: 13px; }
+      code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <div style="display:flex; justify-content: space-between; align-items: baseline;">
+      <h1>outputs/ files</h1>
+      <div class="muted"><a href="/">New run</a></div>
+    </div>
+    <p class="muted">Direct file links are served from <code>/outputs/...</code>.</p>
+    <form method="get" action="/browse" style="margin: 12px 0;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+        <div>
+          <div class="muted">Filter (substring)</div>
+          <input type="text" name="q" value="{{ request.query_params.get('q', '') }}" style="width:320px; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;" />
+        </div>
+        <div>
+          <div class="muted">Since (epoch seconds)</div>
+          <input type="text" name="since" value="{{ request.query_params.get('since', '') }}" style="width:220px; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;" />
+        </div>
+        <div><button type="submit" style="padding:10px 14px; border:0; border-radius:10px; background:#111827; color:#fff; cursor:pointer;">Apply</button></div>
+      </div>
+    </form>
+    <table>
+      <thead>
+        <tr><th>File</th><th>Size</th></tr>
+      </thead>
+      <tbody>
+        {% for item in files %}
+        <tr>
+          <td><a href="/{{ item.path }}">{{ item.path }}</a></td>
+          <td>{{ item.size_kb }} KB</td>
+        </tr>
+        {% endfor %}
+        {% if files|length == 0 %}
+        <tr><td colspan="2" class="muted">No output files yet.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </body>
+</html>

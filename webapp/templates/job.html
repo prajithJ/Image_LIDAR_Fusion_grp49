@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Job {{ job.job_id }}</title>
+    {% if job.status in ["queued", "running"] %}
+    <meta http-equiv="refresh" content="2" />
+    {% endif %}
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif; margin: 24px; color: #111; }
+      h1 { margin: 0 0 8px; font-size: 20px; }
+      .muted { color: #6b7280; font-size: 13px; }
+      .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid #e5e7eb; background: #f9fafb; }
+      code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; }
+      pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 10px; overflow:auto; max-height: 360px; }
+      a { color: #2563eb; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; background: #fff; }
+      img { width: 100%; border-radius: 10px; border: 1px solid #eee; }
+      .keygrid { display:grid; grid-template-columns: 1.3fr 1fr; gap: 12px; }
+      .keygrid .stack { display:grid; grid-template-columns: 1fr; gap: 12px; }
+      .thumb { background:#fff; }
+      .thumb img { height: 260px; object-fit: contain; background:#fff; }
+      .thumb.wide img { height: 320px; }
+      iframe { width: 100%; border: 1px solid #eee; border-radius: 10px; height: 420px; }
+      .scroll { max-height: 420px; overflow: auto; border: 1px solid #eee; border-radius: 10px; }
+      .sticky th { position: sticky; top: 0; background: #fff; }
+      .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+      input[type="range"] { width: 320px; }
+      .rightcol { display:grid; grid-template-columns: 1fr; gap: 16px; }
+      .player img { width: 100%; max-height: 520px; object-fit: contain; background: #fff; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border-bottom: 1px solid #eee; padding: 8px 6px; text-align: left; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div style="display:flex; justify-content: space-between; align-items: baseline;">
+      <h1>Job {{ job.job_id }} <span class="pill">{{ job.status }}</span></h1>
+      <div class="muted">
+        <a href="/">New run</a> ·
+        <a href="/jobs/{{ job.job_id }}/log">Log</a> ·
+        <a href="/api/jobs/{{ job.job_id }}">JSON</a> ·
+        <a href="/browse">Outputs</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="muted">Command</div>
+      <div style="margin-top: 6px;"><code>{{ " ".join(job.command) }}</code></div>
+      <div class="muted" style="margin-top: 10px;">
+        returncode={{ job.returncode if job.returncode is not none else "—" }},
+        duration={{ "%.1fs"|format(job.duration_s) if job.duration_s is not none else "—" }}
+        {% if job.error %} · {{ job.error }}{% endif %}
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top: 16px;">
+      <div class="card">
+        <h2 style="margin:0 0 8px; font-size: 15px;">Outputs</h2>
+        {% if job.started_at is not none %}
+          <div class="muted" style="margin-bottom: 10px;">
+            <a href="/browse?since={{ job.started_at }}">Browse all (filtered to job)</a>
+          </div>
+        {% endif %}
+
+        <details {% if frame_artifacts|length > 0 %}open{% endif %}>
+          <summary class="muted">All generated files ({{ generated|length }})</summary>
+          <div style="margin-top:10px;">
+            <input id="fileFilter" type="text" placeholder="filter files..." style="width: 100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;" />
+          </div>
+          <div class="scroll" style="margin-top:10px;">
+            <table class="sticky">
+              <thead><tr><th>File</th><th>Size</th></tr></thead>
+              <tbody id="filesBody">
+                {% for item in generated %}
+                <tr>
+                  <td>
+                    <a href="/{{ item.path }}">{{ item.path }}</a>
+                    {% if item.path.endswith("_open3d_points.ply") %}
+                      <span class="muted"> · <a href="/view/pointcloud?path={{ item.path }}">preview</a></span>
+                    {% endif %}
+                  </td>
+                  <td>{{ item.size_kb }} KB</td>
+                </tr>
+                {% endfor %}
+                {% if generated|length == 0 %}
+                  <tr><td colspan="2" class="muted">No output files detected yet.</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <div class="rightcol">
+        <div class="card">
+          <h2 style="margin:0 0 8px; font-size: 15px;">Log tail</h2>
+          <pre>{{ log_tail }}</pre>
+        </div>
+
+        {% if frame_artifacts|length > 0 %}
+        <div class="card player" id="playerCard">
+          <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px;">
+            <h2 style="margin:0; font-size: 15px;">Playback</h2>
+            <div class="muted">
+              <a href="#" id="fOpen">Open image</a> ·
+              <a href="#" id="fFull">Fullscreen</a>
+            </div>
+          </div>
+          <div class="muted" style="margin-top:6px; margin-bottom:8px;">Slider controls the current frame view.</div>
+          <div class="controls">
+            <button id="fPrev">Prev</button>
+            <button id="fPlay">Play</button>
+            <button id="fNext">Next</button>
+            <span class="muted">Speed</span>
+            <select id="fSpeed">
+              <option value="150">Fast</option>
+              <option value="300" selected>Normal</option>
+              <option value="600">Slow</option>
+            </select>
+            <span class="muted">View</span>
+            <select id="fView">
+              <option value="playback.png" selected>playback</option>
+              <option value="fusion.png">fusion</option>
+              <option value="overlay.png">overlay</option>
+              <option value="bev.png">bev</option>
+              <option value="open3d.png">open3d screenshot</option>
+            </select>
+            <span class="muted" id="fLabel"></span>
+          </div>
+          <div style="margin-top:10px;">
+            <input id="fSlider" type="range" min="0" max="{{ frame_artifacts|length - 1 }}" value="0" />
+          </div>
+          <div style="margin-top:10px;">
+            <img id="fImg" src="" alt="frame" />
+          </div>
+          <div class="muted" id="fLinks" style="margin-top:8px;"></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if key_images|length > 0 or open3d_ply %}
+    <div class="card" style="margin-top: 16px;">
+      <h2 style="margin:0 0 10px; font-size: 15px;">Key outputs</h2>
+      <div class="keygrid">
+        <div class="stack">
+          {% if key_images.get('playback') %}
+          <div class="thumb wide">
+            <div class="muted" style="margin-bottom:6px;">playback</div>
+            <a href="/{{ key_images.get('playback') }}"><img src="/{{ key_images.get('playback') }}" alt="playback" /></a>
+          </div>
+          {% endif %}
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            {% if key_images.get('fusion') %}
+            <div class="thumb">
+              <div class="muted" style="margin-bottom:6px;">fusion</div>
+              <a href="/{{ key_images.get('fusion') }}"><img src="/{{ key_images.get('fusion') }}" alt="fusion" /></a>
+            </div>
+            {% endif %}
+            {% if key_images.get('overlay') %}
+            <div class="thumb">
+              <div class="muted" style="margin-bottom:6px;">overlay</div>
+              <a href="/{{ key_images.get('overlay') }}"><img src="/{{ key_images.get('overlay') }}" alt="overlay" /></a>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="stack">
+          {% if key_images.get('bev') %}
+          <div class="thumb">
+            <div class="muted" style="margin-bottom:6px;">bev</div>
+            <a href="/{{ key_images.get('bev') }}"><img src="/{{ key_images.get('bev') }}" alt="bev" /></a>
+          </div>
+          {% endif %}
+          {% if key_images.get('open3d') %}
+          <div class="thumb">
+            <div class="muted" style="margin-bottom:6px;">open3d screenshot</div>
+            <a href="/{{ key_images.get('open3d') }}"><img src="/{{ key_images.get('open3d') }}" alt="open3d" /></a>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% if open3d_ply %}
+        <div style="margin-top: 12px;">
+          <div class="muted" style="margin-bottom:6px;">
+            point cloud: <a href="/view/pointcloud?path={{ open3d_ply }}">open full page</a>
+          </div>
+          <iframe src="/view/pointcloud?path={{ open3d_ply }}&embed=1"></iframe>
+        </div>
+      {% endif %}
+    </div>
+    {% elif preview_images|length > 0 %}
+    <div class="card" style="margin-top: 16px;">
+      <h2 style="margin:0 0 8px; font-size: 15px;">Preview</h2>
+      <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+        {% for img_path in preview_images %}
+          <div>
+            <a href="/{{ img_path }}"><img src="/{{ img_path }}" alt="{{ img_path }}" /></a>
+            <div class="muted" style="margin-top:6px;">{{ img_path }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <script>
+      // File filter (client-side)
+      const filter = document.getElementById('fileFilter');
+      const filesBody = document.getElementById('filesBody');
+      if (filter && filesBody) {
+        filter.addEventListener('input', () => {
+          const q = (filter.value || '').toLowerCase();
+          for (const row of filesBody.querySelectorAll('tr')) {
+            const text = row.textContent.toLowerCase();
+            row.style.display = (!q || text.includes(q)) ? '' : 'none';
+          }
+        });
+      }
+
+      // Frame slider viewer
+      const frameArtifacts = {{ frame_artifacts_json|safe }};
+      const fSlider = document.getElementById('fSlider');
+      const fImg = document.getElementById('fImg');
+      const fLabel = document.getElementById('fLabel');
+      const fView = document.getElementById('fView');
+      const fLinks = document.getElementById('fLinks');
+      const fPrev = document.getElementById('fPrev');
+      const fNext = document.getElementById('fNext');
+      const fPlay = document.getElementById('fPlay');
+      const fSpeed = document.getElementById('fSpeed');
+      const fOpen = document.getElementById('fOpen');
+      const fFull = document.getElementById('fFull');
+      const playerCard = document.getElementById('playerCard');
+      let fIdx = 0;
+      let fTimer = null;
+      let currentImagePath = null;
+
+      function artifactPath(entry, suffix) {
+        const arts = entry.artifacts || {};
+        // stored key includes the suffix already, e.g. "playback.png", "open3d_points.ply"
+        return arts[suffix] || null;
+      }
+
+      function frameRender() {
+        if (!frameArtifacts || frameArtifacts.length === 0 || !fImg) return;
+        const entry = frameArtifacts[Math.max(0, Math.min(fIdx, frameArtifacts.length - 1))];
+        const suffix = (fView && fView.value) ? fView.value : 'playback.png';
+        const rel = artifactPath(entry, suffix);
+        currentImagePath = rel;
+        if (fLabel) fLabel.textContent = `frame ${entry.frame_id} (${fIdx+1}/${frameArtifacts.length})` + (rel ? '' : ' (missing)');
+        if (rel) fImg.src = '/' + rel;
+        if (fSlider) fSlider.value = String(fIdx);
+
+        if (fLinks) {
+          const parts = [];
+          const playback = artifactPath(entry, 'playback.png');
+          const fusion = artifactPath(entry, 'fusion.png');
+          const overlay = artifactPath(entry, 'overlay.png');
+          const bev = artifactPath(entry, 'bev.png');
+          const points = artifactPath(entry, 'open3d_points.ply');
+          const boxes = artifactPath(entry, 'open3d_boxes.ply');
+          if (playback) parts.push(`<a href="/${playback}">playback</a>`);
+          if (fusion) parts.push(`<a href="/${fusion}">fusion</a>`);
+          if (overlay) parts.push(`<a href="/${overlay}">overlay</a>`);
+          if (bev) parts.push(`<a href="/${bev}">bev</a>`);
+          if (points) parts.push(`<a href="/view/pointcloud?path=${encodeURIComponent(points)}">pointcloud</a>`);
+          if (boxes) parts.push(`<a href="/${boxes}">boxes.ply</a>`);
+          fLinks.innerHTML = parts.join(' · ');
+        }
+      }
+
+      function frameStep(delta) {
+        if (!frameArtifacts || frameArtifacts.length === 0) return;
+        fIdx = (fIdx + delta + frameArtifacts.length) % frameArtifacts.length;
+        frameRender();
+      }
+
+      function framePlayToggle() {
+        if (fTimer) {
+          clearInterval(fTimer);
+          fTimer = null;
+          if (fPlay) fPlay.textContent = 'Play';
+          return;
+        }
+        const ms = parseInt(fSpeed && fSpeed.value ? fSpeed.value : '300', 10) || 300;
+        fTimer = setInterval(() => frameStep(1), ms);
+        if (fPlay) fPlay.textContent = 'Pause';
+      }
+
+      if (fSlider) fSlider.addEventListener('input', () => { fIdx = parseInt(fSlider.value, 10) || 0; frameRender(); });
+      if (fView) fView.addEventListener('change', frameRender);
+      if (fPrev) fPrev.addEventListener('click', () => frameStep(-1));
+      if (fNext) fNext.addEventListener('click', () => frameStep(1));
+      if (fPlay) fPlay.addEventListener('click', framePlayToggle);
+      if (fSpeed) fSpeed.addEventListener('change', () => { if (fTimer) { framePlayToggle(); framePlayToggle(); }});
+      if (fOpen) fOpen.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (currentImagePath) window.open('/' + currentImagePath, '_blank');
+      });
+      if (fFull) fFull.addEventListener('click', (e) => {
+        e.preventDefault();
+        const el = playerCard || document.documentElement;
+        if (!document.fullscreenElement) {
+          el.requestFullscreen && el.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      });
+
+      frameRender();
+    </script>
+  </body>
+</html>
